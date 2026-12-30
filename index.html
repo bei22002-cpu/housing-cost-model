@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<!-- Copyright (c) 2026 John Beimfohr. All rights reserved. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Housing choice: cash left after one year</title>
+<style>
+  :root { --ink:#1c1915; --muted:#5f584e; --line:#e4ddd2; --bg:#f4f0e8; --card:#fffdf9; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font-family: ui-sans-serif, system-ui, sans-serif; }
+  header { padding:22px 28px 6px; }
+  h1 { margin:0 0 6px; font-size:28px; }
+  .sub { margin:0; color:var(--muted); max-width:820px; line-height:1.4; }
+  main { display:grid; grid-template-columns: 340px 1fr; gap:16px; padding:16px 28px 28px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; }
+  label { display:block; font-size:13px; margin:12px 0 4px; }
+  input[type=range] { width:100%; }
+  .val { font-weight:700; }
+  .opts { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
+  .opt { border:1px solid var(--line); border-radius:10px; padding:12px; }
+  .opt.win { border-color:#0f6e56; background:#eef7f3; }
+  .opt h2 { margin:0 0 6px; font-size:15px; }
+  .big { font-size:26px; font-weight:700; margin:4px 0; }
+  .muted { color:var(--muted); font-size:13px; line-height:1.35; }
+  svg { width:100%; height:220px; }
+  .note { margin-top:12px; color:var(--muted); font-size:13px; line-height:1.4; }
+  @media (max-width:900px){ main{ grid-template-columns:1fr; } .opts{ grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Which place leaves more cash after one year?</h1>
+  <p class="sub">A housing decision with three levers: monthly take-home pay, the rent you would pay, and monthly commute cost. The model compares staying put, sharing a two-bedroom, and taking a cheaper studio farther out.</p>
+</header>
+<main>
+  <section class="card">
+    <label>Monthly take-home pay <span class="val" id="v-pay">$5,200</span></label>
+    <input id="pay" type="range" min="2800" max="9000" step="50" value="5200">
+    <label>Your rent if you stay or take the studio’s listed rent <span class="val" id="v-rent">$2,400</span></label>
+    <input id="rent" type="range" min="1400" max="3800" step="25" value="2400">
+    <label>Monthly commute cost for the farther studio <span class="val" id="v-commute">$180</span></label>
+    <input id="commute" type="range" min="0" max="450" step="10" value="180">
+    <p class="muted">Other monthly costs are fixed in this model: $650 for food and basics, $180 utilities if you live alone, $110 each if you share. Roommate rent is half of a two-bedroom priced at 1.35 times your current rent. Studio rent is 78% of your current rent, plus the commute slider.</p>
+  </section>
+  <section>
+    <div class="opts" id="opts"></div>
+    <div class="card" style="margin-top:12px">
+      <svg id="chart" viewBox="0 0 700 220" role="img" aria-label="Cash left after one year for each housing choice"></svg>
+    </div>
+    <p class="note" id="readout"></p>
+  </section>
+</main>
+<script>
+const pay = document.getElementById("pay");
+const rent = document.getElementById("rent");
+const commute = document.getElementById("commute");
+function money(n){ return (n<0?"−$":"$") + Math.abs(Math.round(n)).toLocaleString(); }
+function model(){
+  const p = +pay.value, r = +rent.value, c = +commute.value;
+  document.getElementById("v-pay").textContent = money(p);
+  document.getElementById("v-rent").textContent = money(r);
+  document.getElementById("v-commute").textContent = money(c);
+  const basics = 650;
+  const stay = {name:"Stay put", rent:r, util:180, commute:40, note:"Current apartment, short commute."};
+  const shareRent = (r*1.35)/2;
+  const room = {name:"Share a two-bedroom", rent:shareRent, util:110, commute:40, note:"Half of a place at 1.35× current rent."};
+  const studio = {name:"Studio farther out", rent:r*0.78, util:160, commute:c, note:"Rent at 78% of current, plus the commute slider."};
+  const opts = [stay, room, studio].map(o => {
+    const monthly = p - o.rent - o.util - o.commute - basics;
+    return {...o, monthly, year: monthly*12};
+  });
+  const best = Math.max(...opts.map(o=>o.year));
+  document.getElementById("opts").innerHTML = opts.map(o => `
+    <article class="opt ${o.year===best?"win":""}">
+      <h2>${o.name}</h2>
+      <div class="big">${money(o.year)}</div>
+      <div class="muted">left after 12 months<br>${money(o.monthly)} a month<br>Rent ${money(o.rent)} · ${o.note}</div>
+    </article>`).join("");
+  const max = Math.max(1000, ...opts.map(o=>Math.abs(o.year))) * 1.15;
+  const zero = 120;
+  let svg = `<line x1="40" x2="680" y1="${zero}" y2="${zero}" stroke="#d6d0c6"/>`;
+  opts.forEach((o,i) => {
+    const x = 90 + i*200;
+    const h = Math.abs(o.year)/max*90;
+    const y = o.year>=0 ? zero-h : zero;
+    svg += `<rect x="${x}" y="${y}" width="70" height="${Math.max(h,1)}" fill="${o.year===best?"#0f6e56":"#94a3b8"}" rx="4"/>`;
+    svg += `<text x="${x+35}" y="${o.year>=0?y-8:y+h+16}" text-anchor="middle" font-size="13">${money(o.year)}</text>`;
+    svg += `<text x="${x+35}" y="205" text-anchor="middle" font-size="12" fill="#5f584e">${o.name}</text>`;
+  });
+  document.getElementById("chart").innerHTML = svg;
+  const winner = opts.find(o=>o.year===best);
+  const short = opts.filter(o=>o.monthly<0);
+  document.getElementById("readout").textContent = short.length
+    ? `${winner.name} leaves the most cash, but ${short.map(o=>o.name).join(" and ")} runs short each month at these settings.`
+    : `${winner.name} leaves the most cash after one year at these settings: ${money(winner.year)}. Move the sliders to test a raise, a rent change, or a longer commute.`;
+}
+[pay, rent, commute].forEach(el => el.addEventListener("input", model));
+model();
+</script>
+</body>
+</html>
